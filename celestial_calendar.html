@@ -120,7 +120,7 @@
 
   <section class="details" aria-live="polite">
     <h2 id="detailsTitle">Events for selected day</h2>
-    <div id="eventDetails" class="hint">Load the CSV, then click a date to see its events.</div>
+    <div id="eventDetails" class="hint">Load the CSV, then click a date with an event for more info</div>
   </section>
 </main>
 
@@ -205,12 +205,12 @@
           p.textContent = event.details;
           card.appendChild(p);
         }
-        if (event.source) {
-          const source = document.createElement("p");
-          source.className = "meta";
-          source.textContent = "Source: " + event.source;
-          card.appendChild(source);
-        }
+        // if (event.source) {
+        //   const source = document.createElement("p");
+        //   source.className = "meta";
+        //   source.textContent = "Source: " + event.source;
+        //   card.appendChild(source);
+        // }
         eventDetails.appendChild(card);
       });
     }

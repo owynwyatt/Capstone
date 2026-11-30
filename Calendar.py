@@ -111,7 +111,7 @@ def fetch_moon_phases(year: int, tz: ZoneInfo) -> list[dict[str, str]]:
         events.append(make_event(
             local_date, local_time, "Lunar phase",
             str(phase.get("phase", "Moon phase")),
-            "Primary lunar phase; date/time converted from USNO time.",
+            "Primary lunar phase.",
             "USNO Astronomical Applications API",
         ))
     return events
@@ -126,7 +126,7 @@ def fetch_seasons(year: int, tz: ZoneInfo) -> list[dict[str, str]]:
         events.append(make_event(
             local_date, local_time, "Season / Earth-Sun event",
             phenomenon,
-            "Global astronomical event; not location-specific.",
+            "Global astronomical event - not location-specific.",
             "USNO Astronomical Applications API",
         ))
     return events
@@ -140,7 +140,7 @@ def fetch_solar_eclipses(year: int) -> list[dict[str, str]]:
         events.append(make_event(
             date(y, m, d), "", "Solar eclipse",
             str(eclipse.get("event", "Solar eclipse")),
-            "Global eclipse occurrence. This does NOT establish visibility at your location.",
+            "Global eclipse occurrence - This does NOT establish visibility at your location.",
             "USNO Astronomical Applications API",
         ))
     return events
@@ -156,8 +156,8 @@ def add_meteor_showers(year: int) -> list[dict[str, str]]:
         events.append(make_event(
             shower_date, "", "Meteor shower",
             f"{name} peak",
-            f"Approximate annual peak: {note}. Check a current shower forecast before observing.",
-            "Curated annual meteor-shower dataset (editable in script)",
+            f"Approximate annual peak: {note}. Check a current shower forecast near date for specifics.",
+            "Curated annual meteor-shower dataset",
         ))
     return events
 
@@ -200,7 +200,7 @@ def add_lunar_eclipses(year: int, tz: ZoneInfo) -> list[dict[str, str]]:
             "Lunar eclipse",
             f"{eclipse_type} lunar eclipse",
             "Global eclipse occurrence; visibility depends on location and "
-            "whether the Moon is above the horizon. Time is greatest eclipse.",
+            "whether the Moon is above the horizon.",
             "NASA GSFC Lunar Eclipse Predictions",
         ))
     return events
