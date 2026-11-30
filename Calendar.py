@@ -1,30 +1,3 @@
-"""
-Celestial Events Calendar (2026-2030)
-------------------------------------
-Builds a location-aware astronomical events CSV using:
-  - USNO Astronomical Applications API: 
-            - lunar phases, seasons/apsides, solar eclipses, and location-specific rise/set times
-  - NASA GSFC lunar-eclipse predictions
-            - global lunar-eclipse events
-  - A small, editable annual meteor-shower dataset
-            - for meteor showers, only approximate annual peak dates are included
-
-Install:
-    python -m pip install requests timezonefinder
-
-The script asks for latitude/longitude and writes celestial_events_2026_2030.csv.
-
-Important:
-- Solar and lunar eclipse dates are global occurrence dates, NOT a claim
-  that an eclipse is visible from the entered location.
-- Sunrise, sunset, moonrise, and moonset times are location-specific.
-- Meteor shower peaks are approximate annual peak dates. Shower activity
-  and visibility depend on radiant altitude, Moon, weather, and darkness.
-
-Things To Add: 
-- Add local date 
-"""
-
 from __future__ import annotations
 
 import csv
