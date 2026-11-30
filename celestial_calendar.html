@@ -1,0 +1,310 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Celestial Events Calendar</title>
+<style>
+  :root {
+    color-scheme: dark;
+    --bg: #090d1b;
+    --panel: #121a2d;
+    --panel2: #18233b;
+    --line: #293653;
+    --text: #edf2ff;
+    --muted: #aab6d0;
+    --accent: #9bb8ff;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; padding: 24px;
+    background: radial-gradient(ellipse at top, #182442 0%, var(--bg) 58%);
+    color: var(--text); font-family: system-ui, -apple-system, Segoe UI, sans-serif;
+  }
+  main { max-width: 1100px; margin: 0 auto; }
+  h1 { margin: 0 0 6px; font-size: clamp(1.7rem, 4vw, 2.5rem); }
+  .subtitle { color: var(--muted); margin: 0 0 20px; }
+  .toolbar, .calendar, .details, .loader {
+    background: rgba(18, 26, 45, .94); border: 1px solid var(--line);
+    border-radius: 16px;
+  }
+  .loader { padding: 16px; margin-bottom: 16px; }
+  .loader p { color: var(--muted); margin: 6px 0 12px; }
+  input[type=file] { max-width: 100%; color: var(--muted); }
+  .toolbar {
+    display: flex; align-items: center; justify-content: space-between;
+    gap: 12px; padding: 14px 16px; margin-bottom: 14px;
+  }
+  .toolbar button {
+    background: var(--panel2); color: var(--text); border: 1px solid var(--line);
+    border-radius: 10px; padding: 9px 14px; cursor: pointer; font-size: 1rem;
+  }
+  .toolbar button:disabled { opacity: .35; cursor: not-allowed; }
+  #monthLabel { font-size: 1.25rem; font-weight: 700; text-align: center; }
+  .calendar { padding: 12px; }
+  .weekdays, .days {
+    display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 7px;
+  }
+  .weekdays { margin-bottom: 7px; }
+  .weekday { color: var(--muted); text-align: center; padding: 8px 2px; font-size: .82rem; }
+  .day {
+    min-height: 112px; padding: 8px; text-align: left; color: var(--text);
+    background: #10182a; border: 1px solid #24314d; border-radius: 10px;
+    cursor: pointer; overflow: hidden;
+  }
+  .day:hover, .day.selected { border-color: var(--accent); background: #1b2945; }
+  .day.empty { visibility: hidden; cursor: default; }
+  .day-number { display: block; font-weight: 700; margin-bottom: 6px; }
+  .event-chip {
+    display: block; margin: 3px 0; padding: 3px 5px; border-radius: 5px;
+    font-size: .72rem; line-height: 1.25; overflow: hidden;
+    text-overflow: ellipsis; white-space: nowrap;
+  }
+  .more { color: var(--muted); font-size: .7rem; margin-top: 4px; }
+  .lunar { background: #34466f; }
+  .meteor { background: #31564d; }
+  .eclipse { background: #674b32; }
+  .conjunction { background: #553d70; }
+  .season { background: #67405a; }
+  .other { background: #39465a; }
+  .details { margin-top: 14px; padding: 18px; }
+  .details h2 { margin: 0 0 12px; font-size: 1.2rem; }
+  .hint { color: var(--muted); }
+  .event-card { border-top: 1px solid var(--line); padding: 12px 0; }
+  .event-card:first-of-type { border-top: 0; }
+  .event-card h3 { margin: 0 0 5px; font-size: 1rem; }
+  .meta { color: var(--muted); font-size: .85rem; margin-bottom: 6px; }
+  .event-card p { margin: 5px 0; line-height: 1.45; }
+  .status { color: var(--muted); font-size: .9rem; margin-top: 10px; }
+  @media (max-width: 700px) {
+    body { padding: 12px; }
+    .day { min-height: 78px; padding: 5px; }
+    .event-chip { font-size: .62rem; }
+    .weekdays { gap: 3px; }
+    .days { gap: 4px; }
+    .calendar { padding: 7px; }
+  }
+  @media (max-width: 430px) {
+    .day { min-height: 58px; }
+    .event-chip { display: none; }
+    .day.has-events .day-number::after { content: " •"; color: var(--accent); }
+    .toolbar { padding: 10px; }
+    .toolbar button { padding: 8px 10px; }
+  }
+</style>
+</head>
+<body>
+<main>
+  <h1>Celestial Events Calendar</h1>
+
+  <section class="loader">
+    <strong>Load your event data</strong>
+    <input id="csvFile" type="file" accept=".csv,text/csv">
+    <div id="status" class="status">No CSV loaded yet.</div>
+  </section>
+
+  <section class="toolbar" aria-label="Month navigation">
+    <button id="prevMonth" type="button" aria-label="Previous month">← Previous</button>
+    <div id="monthLabel">Load a CSV to begin</div>
+    <button id="nextMonth" type="button" aria-label="Next month">Next →</button>
+  </section>
+
+  <section class="calendar">
+    <div class="weekdays">
+      <div class="weekday">Mon</div><div class="weekday">Tue</div>
+      <div class="weekday">Wed</div><div class="weekday">Thu</div>
+      <div class="weekday">Fri</div><div class="weekday">Sat</div><div class="weekday">Sun</div>
+    </div>
+    <div id="days" class="days"></div>
+  </section>
+
+  <section class="details" aria-live="polite">
+    <h2 id="detailsTitle">Events for selected day</h2>
+    <div id="eventDetails" class="hint">Load the CSV, then click a date to see its events.</div>
+  </section>
+</main>
+
+<script>
+(() => {
+  const fileInput = document.getElementById("csvFile");
+  const daysElement = document.getElementById("days");
+  const monthLabel = document.getElementById("monthLabel");
+  const statusElement = document.getElementById("status");
+  const detailsTitle = document.getElementById("detailsTitle");
+  const eventDetails = document.getElementById("eventDetails");
+  const prevButton = document.getElementById("prevMonth");
+  const nextButton = document.getElementById("nextMonth");
+
+  let eventsByDate = new Map();
+  let currentMonth = new Date(2026, 0, 1);
+  let selectedDate = null;
+  let loaded = false;
+
+  function parseCSV(text) {
+    const rows = [];
+    let row = [], field = "", quoted = false;
+    for (let i = 0; i < text.length; i++) {
+      const c = text[i], next = text[i + 1];
+      if (quoted) {
+        if (c === '"' && next === '"') { field += '"'; i++; }
+        else if (c === '"') quoted = false;
+        else field += c;
+      } else {
+        if (c === '"') quoted = true;
+        else if (c === ",") { row.push(field); field = ""; }
+        else if (c === "\n") { row.push(field); rows.push(row); row = []; field = ""; }
+        else if (c !== "\r") field += c;
+      }
+    }
+    row.push(field);
+    if (row.some(value => value.length)) rows.push(row);
+    if (rows.length < 2) return [];
+    const headers = rows[0].map(h => h.replace(/^\uFEFF/, "").trim());
+    return rows.slice(1).filter(r => r.some(v => v.trim() !== "")).map(r => {
+      const item = {};
+      headers.forEach((h, i) => item[h] = (r[i] || "").trim());
+      return item;
+    });
+  }
+
+  function categoryClass(category) {
+    const c = (category || "").toLowerCase();
+    if (c.includes("lunar")) return "lunar";
+    if (c.includes("meteor")) return "meteor";
+    if (c.includes("eclipse")) return "eclipse";
+    if (c.includes("conjunction")) return "conjunction";
+    if (c.includes("season") || c.includes("earth-sun")) return "season";
+    return "other";
+  }
+
+  function showDate(dateKey) {
+    selectedDate = dateKey;
+    const events = eventsByDate.get(dateKey) || [];
+    const readable = new Date(dateKey + "T12:00:00").toLocaleDateString(undefined, {
+      weekday: "long", year: "numeric", month: "long", day: "numeric"
+    });
+    detailsTitle.textContent = readable;
+    eventDetails.replaceChildren();
+    if (!events.length) {
+      const p = document.createElement("p");
+      p.className = "hint";
+      p.textContent = "No events are listed for this date.";
+      eventDetails.appendChild(p);
+    } else {
+      events.forEach(event => {
+        const card = document.createElement("article");
+        card.className = "event-card";
+        const title = document.createElement("h3");
+        title.textContent = event.event || "Astronomical event";
+        const meta = document.createElement("div");
+        meta.className = "meta";
+        meta.textContent = [event.time_local, event.category].filter(Boolean).join(" · ");
+        card.append(title, meta);
+        if (event.details) {
+          const p = document.createElement("p");
+          p.textContent = event.details;
+          card.appendChild(p);
+        }
+        if (event.source) {
+          const source = document.createElement("p");
+          source.className = "meta";
+          source.textContent = "Source: " + event.source;
+          card.appendChild(source);
+        }
+        eventDetails.appendChild(card);
+      });
+    }
+    renderCalendar();
+  }
+
+  function renderCalendar() {
+    const year = currentMonth.getFullYear();
+    const month = currentMonth.getMonth();
+    monthLabel.textContent = currentMonth.toLocaleDateString(undefined, {month: "long", year: "numeric"});
+    daysElement.replaceChildren();
+
+    const firstDay = new Date(year, month, 1);
+    const offset = (firstDay.getDay() + 6) % 7; // Monday-first
+    const count = new Date(year, month + 1, 0).getDate();
+
+    for (let i = 0; i < offset; i++) {
+      const blank = document.createElement("div");
+      blank.className = "day empty";
+      daysElement.appendChild(blank);
+    }
+
+    for (let day = 1; day <= count; day++) {
+      const key = `${year}-${String(month + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+      const events = eventsByDate.get(key) || [];
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "day" + (events.length ? " has-events" : "") + (selectedDate === key ? " selected" : "");
+      button.setAttribute("aria-label", `${key}, ${events.length} events`);
+      const number = document.createElement("span");
+      number.className = "day-number";
+      number.textContent = day;
+      button.appendChild(number);
+      events.slice(0, 3).forEach(event => {
+        const chip = document.createElement("span");
+        chip.className = "event-chip " + categoryClass(event.category);
+        chip.textContent = event.event || event.category || "Event";
+        button.appendChild(chip);
+      });
+      if (events.length > 3) {
+        const more = document.createElement("span");
+        more.className = "more";
+        more.textContent = `+${events.length - 3} more`;
+        button.appendChild(more);
+      }
+      button.addEventListener("click", () => showDate(key));
+      daysElement.appendChild(button);
+    }
+
+    prevButton.disabled = !loaded || (year === 2026 && month === 0);
+    nextButton.disabled = !loaded || (year === 2030 && month === 11);
+  }
+
+  fileInput.addEventListener("change", async event => {
+    const file = event.target.files && event.target.files[0];
+    if (!file) return;
+    try {
+      const rows = parseCSV(await file.text());
+      const grouped = new Map();
+      rows.forEach(item => {
+        if (!item.date || !/^\d{4}-\d{2}-\d{2}$/.test(item.date)) return;
+        if (!grouped.has(item.date)) grouped.set(item.date, []);
+        grouped.get(item.date).push(item);
+      });
+      if (!grouped.size) throw new Error("No valid event rows were found. Please choose the CSV created by the Python script.");
+      eventsByDate = grouped;
+      loaded = true;
+      const dates = [...grouped.keys()].sort();
+      currentMonth = new Date(Number(dates[0].slice(0, 4)), Number(dates[0].slice(5, 7)) - 1, 1);
+      selectedDate = null;
+      statusElement.textContent = `Loaded ${rows.length} events across ${grouped.size} dates from ${file.name}.`;
+      detailsTitle.textContent = "Events for selected day";
+      eventDetails.textContent = "Click a date in the calendar to see all events for that day.";
+      renderCalendar();
+    } catch (error) {
+      statusElement.textContent = error.message;
+    }
+  });
+
+  prevButton.addEventListener("click", () => {
+    if (prevButton.disabled) return;
+    currentMonth = new Date(currentMonth.getFullYear(), currentMonth.getMonth() - 1, 1);
+    selectedDate = null;
+    renderCalendar();
+  });
+  nextButton.addEventListener("click", () => {
+    if (nextButton.disabled) return;
+    currentMonth = new Date(currentMonth.getFullYear(), currentMonth.getMonth() + 1, 1);
+    selectedDate = null;
+    renderCalendar();
+  });
+
+  renderCalendar();
+})();
+</script>
+</body>
+</html>
