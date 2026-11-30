@@ -1,0 +1,371 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Night Sky Map</title>
+<style>
+:root {
+  color-scheme: dark;
+  --bg: #090d1b;
+  --panel: #121a2d;
+  --panel2: #18233b;
+  --line: #293653;
+  --text: #edf2ff;
+  --muted: #aab6d0;
+  --accent: #9bb8ff;
+  --cyan: #82d9ed;
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0; padding: 24px;
+  background: radial-gradient(ellipse at top, #182442 0%, var(--bg) 58%);
+  color: var(--text);
+  font-family: system-ui, -apple-system, Segoe UI, sans-serif;
+}
+main { max-width: 1200px; margin: 0 auto; }
+header { margin-bottom: 20px; }
+h1 { margin: 0 0 6px; font-size: clamp(1.7rem, 4vw, 2.5rem); }
+.subtitle { color: var(--muted); margin: 0; }
+.layout {
+  display: grid; grid-template-columns: 290px minmax(0, 1fr);
+  gap: 16px; align-items: start;
+}
+.panel, .map-panel, .stats-panel {
+  background: rgba(18, 26, 45, .94);
+  border: 1px solid var(--line); border-radius: 16px;
+}
+.panel { padding: 18px; }
+.panel h2, .stats-panel h2 { margin: 0 0 14px; font-size: 1.1rem; }
+.field { margin-bottom: 13px; }
+label { display: block; color: var(--muted); font-size: .86rem; margin-bottom: 6px; }
+input {
+  width: 100%; padding: 10px 11px; border-radius: 9px;
+  border: 1px solid var(--line); background: #10182a;
+  color: var(--text); font: inherit;
+}
+input:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
+button {
+  background: var(--panel2); color: var(--text);
+  border: 1px solid var(--line); border-radius: 10px;
+  padding: 10px 13px; cursor: pointer; font: inherit;
+}
+button:hover { border-color: var(--accent); }
+.primary {
+  width: 100%; background: #26395f; border-color: #526b9f;
+  font-weight: 650; margin-top: 4px;
+}
+.primary:disabled { opacity: .55; cursor: wait; }
+.hint, .status { color: var(--muted); font-size: .86rem; line-height: 1.45; }
+.status { margin-top: 12px; min-height: 2.5em; }
+.map-panel { padding: 14px; min-width: 0; }
+.map-toolbar {
+  display: flex; justify-content: space-between; align-items: center;
+  gap: 12px; flex-wrap: wrap; margin-bottom: 10px;
+}
+.map-toolbar h2 { margin: 0; font-size: 1.1rem; }
+.toggle {
+  display: inline-flex; align-items: center; gap: 8px;
+  color: var(--muted); font-size: .9rem; cursor: pointer;
+}
+.toggle input { width: auto; accent-color: var(--accent); }
+#skyCanvas {
+  display: block; width: 100%; aspect-ratio: 1 / 1;
+  max-height: 760px; background: #070b16; border-radius: 12px;
+}
+.empty-state {
+  display: grid; place-items: center; min-height: 420px;
+  color: var(--muted); text-align: center; padding: 30px;
+}
+.stats {
+  display: grid; grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px; margin-top: 14px;
+}
+.stat {
+  background: #10182a; border: 1px solid #24314d;
+  border-radius: 10px; padding: 12px;
+}
+.stat .value { font-size: 1.35rem; font-weight: 700; }
+.stat .label { color: var(--muted); font-size: .78rem; margin-top: 3px; }
+.stats-panel { margin-top: 16px; padding: 18px; }
+.table-wrap { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; font-size: .88rem; }
+th, td { padding: 10px 9px; text-align: left; border-bottom: 1px solid var(--line); }
+th { color: var(--muted); font-weight: 600; }
+tbody tr:hover { background: #18233b; }
+.error { color: #ffb8a9; }
+@media (max-width: 800px) {
+  body { padding: 12px; }
+  .layout { grid-template-columns: 1fr; }
+  .settings { order: 1; }
+  .visuals { order: 2; }
+}
+@media (max-width: 480px) {
+  .panel, .stats-panel { padding: 14px; }
+  .stats { gap: 6px; }
+  .stat { padding: 9px; }
+  .stat .value { font-size: 1.1rem; }
+}
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>Night Sky Map</h1>
+    <p class="subtitle">Explore the stars above your observing location.</p>
+  </header>
+
+  <div class="layout">
+    <aside class="panel settings">
+      <h2>Observation settings</h2>
+      <form id="skyForm">
+        <div class="field">
+          <label for="latitude">Latitude (north positive)</label>
+          <input id="latitude" name="latitude" type="number" step="any"
+                 min="-90" max="90" value="0" required>
+        </div>
+        <div class="field">
+          <label for="longitude">Longitude (east positive)</label>
+          <input id="longitude" name="longitude" type="number" step="any"
+                 min="-180" max="180" value="0" required>
+        </div>
+        <div class="field">
+          <label for="elevation">Elevation above sea level (meters)</label>
+          <input id="elevation" name="elevation" type="number" step="any" value="0">
+        </div>
+        <div class="field">
+          <label for="date_time_utc">Observation date and time (UTC)</label>
+          <input id="date_time_utc" name="date_time_utc" type="datetime-local"
+                 value="2023-01-01T00:00" required>
+        </div>
+        <button class="primary" id="generateButton" type="submit">Generate star map</button>
+        <div id="status" class="status" role="status">Enter your observing details and generate a map.</div>
+      </form>
+    </aside>
+
+    <section class="visuals">
+      <div class="map-panel">
+        <div class="map-toolbar">
+          <h2>Visible sky</h2>
+          <label class="toggle">
+            <input id="constellationToggle" type="checkbox" checked>
+            Show constellations
+          </label>
+        </div>
+        <canvas id="skyCanvas" hidden aria-label="Polar map of visible stars"></canvas>
+      </div>
+
+      <div class="stats">
+        <div class="stat"><div class="value" id="starCount">—</div><div class="label">Stars above horizon</div></div>
+        <div class="stat"><div class="value" id="brightestStar">—</div><div class="label">Brightest visible star</div></div>
+        <div class="stat"><div class="value" id="observationTime">—</div><div class="label">Observation time (UTC)</div></div>
+      </div>
+
+      <section class="stats-panel">
+  <div class="map-toolbar">
+    <h2>Visible stars</h2>
+    <label class="toggle">
+      <input id="starListToggle" type="checkbox">
+      Show visible star list
+    </label>
+  </div>
+
+  <div id="starListContent" hidden>
+    <p class="hint">
+      The brightest stars are listed first. Select a new location or time to update the results.
+    </p>
+
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>HR</th>
+            <th>Name</th>
+            <th>Magnitude</th>
+            <th>Altitude</th>
+            <th>Azimuth</th>
+          </tr>
+        </thead>
+        <tbody id="starTable">
+          <tr>
+            <td colspan="5" class="hint">No star data loaded yet.</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</section>
+    </section>
+  </div>
+</main>
+
+<script>
+(() => {
+  const form = document.getElementById("skyForm");
+  const status = document.getElementById("status");
+  const canvas = document.getElementById("skyCanvas");
+  const ctx = canvas.getContext("2d");
+  const toggle = document.getElementById("constellationToggle");
+  const button = document.getElementById("generateButton");
+  const starTable = document.getElementById("starTable");
+  const starListToggle = document.getElementById("starListToggle");
+  const starListContent = document.getElementById("starListContent");
+  let skyData = null;
+
+  function polarPoint(azimuth, altitude, cx, cy, radius) {
+    const angle = azimuth * Math.PI / 180;
+    const r = radius * (90 - altitude) / 90;
+    return { x: cx + Math.sin(angle) * r, y: cy - Math.cos(angle) * r };
+  }
+
+  function drawSky() {
+    if (!skyData) return;
+    const rect = canvas.getBoundingClientRect();
+    const dpr = window.devicePixelRatio || 1;
+    const size = Math.max(320, Math.floor(rect.width));
+    canvas.width = size * dpr;
+    canvas.height = size * dpr;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const s = size, cx = s / 2, cy = s / 2, radius = s * 0.405;
+
+    ctx.clearRect(0, 0, s, s);
+    ctx.fillStyle = "#070b16";
+    ctx.fillRect(0, 0, s, s);
+
+    // Subtle altitude rings and radial guides.
+    [1/3, 2/3, 1].forEach((fraction, i) => {
+      ctx.beginPath();
+      ctx.arc(cx, cy, radius * fraction, 0, Math.PI * 2);
+      ctx.strokeStyle = "rgba(170,182,208,.28)";
+      ctx.lineWidth = 1;
+      ctx.stroke();
+      const altitude = 90 - 90 * fraction;
+      if (i < 2) {
+        ctx.fillStyle = "#aab6d0";
+        ctx.font = "11px system-ui";
+        ctx.fillText(`${Math.round(altitude)}°`, cx + 5, cy - radius * fraction - 5);
+      }
+    });
+
+    [0, 90, 180, 270].forEach((az, i) => {
+      const p = polarPoint(az, 0, cx, cy, radius);
+      ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(p.x, p.y);
+      ctx.strokeStyle = "rgba(170,182,208,.15)"; ctx.stroke();
+      const names = ["N", "E", "S", "W"];
+      const label = polarPoint(az, -8, cx, cy, radius);
+      ctx.fillStyle = "#edf2ff";
+      ctx.font = "600 13px system-ui";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(names[i], label.x, label.y);
+    });
+
+    // Constellation connections are drawn behind stars.
+    if (toggle.checked) {
+      ctx.strokeStyle = "rgba(130,217,237,.68)";
+      ctx.lineWidth = 1.25;
+      skyData.lines.forEach(line => {
+        const a = polarPoint(line.az1, line.alt1, cx, cy, radius);
+        const b = polarPoint(line.az2, line.alt2, cx, cy, radius);
+        ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
+      });
+      ctx.fillStyle = "#82d9ed";
+      ctx.font = "11px system-ui";
+      ctx.textAlign = "center";
+      skyData.labels.forEach(label => {
+        const p = polarPoint(label.azimuth, label.altitude, cx, cy, radius);
+        ctx.fillText(label.name, p.x, p.y - 9);
+      });
+    }
+
+    // Star size and opacity are based on visual magnitude.
+    skyData.stars.forEach(star => {
+      const p = polarPoint(star.azimuth, star.altitude, cx, cy, radius);
+      const mag = star.magnitude;
+      const size = mag === null ? 2 : Math.max(1.3, Math.min(6.5, 2.2 * Math.pow(10, -0.12 * mag)));
+      const alpha = mag === null ? .45 : Math.max(.28, Math.min(1, 1 - mag / 9));
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, size, 0, Math.PI * 2);
+      ctx.fillStyle = `rgba(255,255,255,${alpha})`;
+      ctx.fill();
+    });
+  }
+
+  function renderTable(stars) {
+    starTable.replaceChildren();
+    const sorted = [...stars].sort((a, b) => {
+      const am = a.magnitude === null ? Infinity : a.magnitude;
+      const bm = b.magnitude === null ? Infinity : b.magnitude;
+      return am - bm;
+    }).slice(0, 15);
+
+    if (!sorted.length) {
+      const row = document.createElement("tr");
+      const cell = document.createElement("td");
+      cell.colSpan = 5; cell.textContent = "No stars are above the horizon.";
+      row.appendChild(cell); starTable.appendChild(row); return;
+    }
+
+    sorted.forEach(star => {
+      const row = document.createElement("tr");
+      const values = [
+        star.hr,
+        star.name || "—",
+        star.magnitude === null ? "—" : star.magnitude.toFixed(2),
+        `${star.altitude.toFixed(1)}°`,
+        `${star.azimuth.toFixed(1)}°`
+      ];
+      values.forEach(value => {
+        const cell = document.createElement("td");
+        cell.textContent = value;
+        row.appendChild(cell);
+      });
+      starTable.appendChild(row);
+    });
+  }
+
+  form.addEventListener("submit", async event => {
+    event.preventDefault();
+    button.disabled = true;
+    button.textContent = "Calculating…";
+    status.classList.remove("error");
+    status.textContent = "Calculating the sky for your observing location…";
+
+    try {
+      const response = await fetch("/api/sky", {
+        method: "POST",
+        body: new FormData(form)
+      });
+      const data = await response.json();
+      if (!response.ok || !data.success) throw new Error(data.error || "Unable to calculate the sky.");
+
+      skyData = data;
+      canvas.hidden = false;
+      document.getElementById("starCount").textContent = data.count.toLocaleString();
+      const brightest = [...data.stars]
+        .filter(s => s.magnitude !== null)
+        .sort((a, b) => a.magnitude - b.magnitude)[0];
+      document.getElementById("brightestStar").textContent =
+        brightest ? (brightest.name || `HR ${brightest.hr}`) : "—";
+      document.getElementById("observationTime").textContent = data.date_time_utc.replace("T", " ");
+      status.textContent = `Map generated. ${data.count.toLocaleString()} stars are visible.`;
+      renderTable(data.stars);
+      drawSky();
+    } catch (error) {
+      status.textContent = error.message;
+      status.classList.add("error");
+    } finally {
+      button.disabled = false;
+      button.textContent = "Generate star map";
+    }
+  });
+
+  toggle.addEventListener("change", drawSky);
+  window.addEventListener("resize", drawSky);
+  starListToggle.addEventListener("change", () => {
+  starListContent.hidden = !starListToggle.checked;
+});
+})();
+</script>
+</body>
+</html>
